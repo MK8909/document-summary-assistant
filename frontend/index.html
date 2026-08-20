@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Document Summary Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          paper: "#F7F7F2",
+          ink: "#1C2321",
+          inksoft: "#5B6462",
+          rule: "#DAD8CC",
+          marker: "#FFD84D",
+          markerink: "#6B5000",
+          mint: "#BFE3C8",
+          mintink: "#1F4A30",
+        },
+        fontFamily: {
+          serif: ["'Source Serif 4'", "serif"],
+          sans: ["Inter", "sans-serif"],
+          mono: ["'IBM Plex Mono'", "monospace"],
+        },
+      },
+    },
+  };
+</script>
+<style>
+  body { background-color: #F7F7F2; }
+  .highlight-yellow {
+    background-image: linear-gradient(104deg, transparent 0%, transparent 4%, #FFD84D 4%, #FFD84D 92%, transparent 92%, transparent 100%);
+    padding: 0.1em 0;
+  }
+  .highlight-mint {
+    background-image: linear-gradient(104deg, transparent 0%, transparent 4%, #BFE3C8 4%, #BFE3C8 92%, transparent 92%, transparent 100%);
+    padding: 0.1em 0;
+  }
+  .dropzone {
+    border: 2px dashed #B8B5A6;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+  .dropzone.dragging {
+    border-color: #1C2321;
+    background-color: #EFEDE3;
+  }
+  .length-tab {
+    transition: background-color 0.15s ease, color 0.15s ease;
+  }
+  .spinner {
+    border: 2.5px solid #DAD8CC;
+    border-top-color: #1C2321;
+    border-radius: 50%;
+    width: 18px;
+    height: 18px;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  button:focus-visible, .dropzone:focus-visible, .length-tab:focus-visible {
+    outline: 2px solid #1C2321;
+    outline-offset: 2px;
+  }
+  ::selection { background: #FFD84D; }
+</style>
+</head>
+<body class="min-h-screen text-ink font-sans">
+
+  <main class="max-w-2xl mx-auto px-4 sm:px-6 py-10 sm:py-16">
+
+    <!-- Header -->
+    <header class="mb-10">
+      <p class="font-mono text-xs tracking-widest uppercase text-inksoft mb-2">Document Summary Assistant</p>
+      <h1 class="font-serif text-3xl sm:text-4xl font-semibold leading-tight">
+        Turn any document into a summary you can actually use.
+      </h1>
+      <p class="text-inksoft mt-3 text-[15px] leading-relaxed">
+        Upload a PDF or a photo of a scanned page. It'll pull out the text, then hand you back
+        a summary, the key points, and a few suggested next steps &mdash; all on one page.
+      </p>
+    </header>
+
+    <!-- Upload card -->
+    <section class="bg-white/60 border border-rule rounded-xl p-5 sm:p-7 shadow-sm">
+
+      <div id="dropzone" tabindex="0" role="button" aria-label="Upload a document"
+           class="dropzone rounded-lg p-8 text-center cursor-pointer outline-none">
+        <p class="font-serif text-lg mb-1" id="dropzone-title">Drop a file here</p>
+        <p class="text-inksoft text-sm mb-4">or click to browse &mdash; PDF, PNG, or JPG, up to 15&nbsp;MB</p>
+        <span class="inline-block font-mono text-xs uppercase tracking-wide border border-ink rounded-full px-4 py-1.5">
+          Choose file
+        </span>
+        <input id="file-input" type="file" accept=".pdf,.png,.jpg,.jpeg" class="hidden" />
+      </div>
+
+      <div id="file-chip" class="hidden mt-4 flex items-center justify-between bg-paper border border-rule rounded-lg px-4 py-2.5">
+        <span class="font-mono text-xs text-inksoft truncate" id="file-name"></span>
+        <button id="clear-file" class="text-inksoft hover:text-ink text-sm ml-3 flex-shrink-0" aria-label="Remove file">&times;</button>
+      </div>
+
+      <!-- Length selector -->
+      <div class="mt-6">
+        <p class="font-mono text-xs uppercase tracking-widest text-inksoft mb-2">Summary length</p>
+        <div class="flex gap-2" role="radiogroup" aria-label="Summary length">
+          <button type="button" data-length="short" class="length-tab" role="radio" aria-checked="false">Short</button>
+          <button type="button" data-length="medium" class="length-tab" role="radio" aria-checked="true">Medium</button>
+          <button type="button" data-length="long" class="length-tab" role="radio" aria-checked="false">Long</button>
+        </div>
+      </div>
+
+      <button id="submit-btn" disabled
+        class="mt-6 w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-ink text-paper font-medium text-sm px-6 py-3 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90 transition">
+        <span id="submit-label">Generate summary</span>
+      </button>
+
+      <p id="error-banner" class="hidden mt-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-3"></p>
+    </section>
+
+    <!-- Results -->
+    <section id="results" class="hidden mt-8">
+
+      <div class="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs text-inksoft mb-6">
+        <span id="meta-filename"></span>
+        <span id="meta-words"></span>
+        <span id="meta-time"></span>
+        <span id="meta-ocr"></span>
+      </div>
+
+      <div>
+        <h2 class="font-mono text-xs uppercase tracking-widest text-inksoft mb-2">Summary</h2>
+        <p id="summary-text" class="font-serif text-[17px] leading-relaxed"></p>
+      </div>
+
+      <div class="mt-8">
+        <h2 class="font-mono text-xs uppercase tracking-widest text-inksoft mb-3">Key points</h2>
+        <ul id="key-points" class="space-y-2.5"></ul>
+      </div>
+
+      <div class="mt-8">
+        <h2 class="font-mono text-xs uppercase tracking-widest text-inksoft mb-3">Suggested next steps</h2>
+        <ul id="suggested-actions" class="space-y-2.5"></ul>
+      </div>
+
+      <details class="mt-8">
+        <summary class="font-mono text-xs uppercase tracking-widest text-inksoft cursor-pointer">
+          Extracted text (preview)
+        </summary>
+        <p id="extracted-preview" class="mt-3 text-sm text-inksoft leading-relaxed font-mono whitespace-pre-wrap bg-paper border border-rule rounded-lg p-4"></p>
+      </details>
+
+      <button id="reset-btn" class="mt-8 font-mono text-xs uppercase tracking-widest text-inksoft hover:text-ink underline underline-offset-4">
+        Summarize another document
+      </button>
+    </section>
+
+  </main>
+
+  <script>
+    // ---- Configuration ----------------------------------------------------
+    // Point this at your deployed backend before you deploy the frontend.
+    // Example: "https://document-summary-api.onrender.com"
+    const API_URL = "http://localhost:8000";
+
+    // ---- Element refs -------------------------------------------------------
+    const dropzone = document.getElementById("dropzone");
+    const dropzoneTitle = document.getElementById("dropzone-title");
+    const fileInput = document.getElementById("file-input");
+    const fileChip = document.getElementById("file-chip");
+    const fileNameEl = document.getElementById("file-name");
+    const clearFileBtn = document.getElementById("clear-file");
+    const lengthTabs = document.querySelectorAll(".length-tab");
+    const submitBtn = document.getElementById("submit-btn");
+    const submitLabel = document.getElementById("submit-label");
+    const errorBanner = document.getElementById("error-banner");
+    const resultsSection = document.getElementById("results");
+    const resetBtn = document.getElementById("reset-btn");
+
+    let selectedFile = null;
+    let selectedLength = "medium";
+
+    // ---- Length tab styling ---------------------------------------------
+    function styleLengthTabs() {
+      lengthTabs.forEach((btn) => {
+        const active = btn.dataset.length === selectedLength;
+        btn.setAttribute("aria-checked", active);
+        btn.className =
+          "length-tab px-4 py-1.5 rounded-full text-sm font-medium " +
+          (active ? "bg-ink text-paper" : "bg-paper text-inksoft border border-rule hover:border-ink");
+      });
+    }
+    lengthTabs.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedLength = btn.dataset.length;
+        styleLengthTabs();
+      });
+    });
+    styleLengthTabs();
+
+    // ---- File selection ----------------------------------------------------
+    function setFile(file) {
+      const ok = /\.(pdf|png|jpe?g)$/i.test(file.name);
+      if (!ok) {
+        showError("That file type isn't supported. Upload a PDF, PNG, or JPG.");
+        return;
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        showError("That file is over 15 MB. Try a smaller one.");
+        return;
+      }
+      hideError();
+      selectedFile = file;
+      fileNameEl.textContent = `${file.name} · ${(file.size / 1024).toFixed(0)} KB`;
+      fileChip.classList.remove("hidden");
+      dropzoneTitle.textContent = "File ready";
+      submitBtn.disabled = false;
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    dropzone.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInput.click(); }
+    });
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files[0]) setFile(e.target.files[0]);
+    });
+    ["dragenter", "dragover"].forEach((evt) =>
+      dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.add("dragging"); })
+    );
+    ["dragleave", "drop"].forEach((evt) =>
+      dropzone.addEventListener(evt, (e) => { e.preventDefault(); dropzone.classList.remove("dragging"); })
+    );
+    dropzone.addEventListener("drop", (e) => {
+      if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+    });
+    clearFileBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      selectedFile = null;
+      fileInput.value = "";
+      fileChip.classList.add("hidden");
+      dropzoneTitle.textContent = "Drop a file here";
+      submitBtn.disabled = true;
+    });
+
+    // ---- Error banner -------------------------------------------------------
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.classList.remove("hidden");
+    }
+    function hideError() {
+      errorBanner.classList.add("hidden");
+    }
+
+    // ---- Submit ---------------------------------------------------------
+    submitBtn.addEventListener("click", async () => {
+      if (!selectedFile) return;
+      hideError();
+      resultsSection.classList.add("hidden");
+      submitBtn.disabled = true;
+      submitLabel.innerHTML = `<span class="spinner inline-block align-[-3px]"></span> Reading &amp; summarizing&hellip;`;
+
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      formData.append("length", selectedLength);
+
+      try {
+        const res = await fetch(`${API_URL}/api/process`, { method: "POST", body: formData });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.detail || "The server couldn't process that file.");
+        }
+        renderResults(data);
+      } catch (err) {
+        showError(
+          err.message === "Failed to fetch"
+            ? "Couldn't reach the backend. Is it running, and is API_URL set correctly?"
+            : err.message
+        );
+      } finally {
+        submitBtn.disabled = false;
+        submitLabel.textContent = "Generate summary";
+      }
+    });
+
+    function renderResults(data) {
+      document.getElementById("meta-filename").textContent = data.filename;
+      document.getElementById("meta-words").textContent = `${data.word_count} words extracted`;
+      document.getElementById("meta-time").textContent = `${(data.processing_time_ms / 1000).toFixed(1)}s`;
+      document.getElementById("meta-ocr").textContent = data.used_ocr ? "via OCR" : "native text";
+
+      document.getElementById("summary-text").textContent = data.summary;
+
+      const kp = document.getElementById("key-points");
+      kp.innerHTML = "";
+      (data.key_points || []).forEach((point) => {
+        const li = document.createElement("li");
+        li.className = "flex gap-3 text-[15px] leading-relaxed";
+        li.innerHTML = `<span class="text-inksoft font-mono text-xs pt-1">&bull;</span><span class="highlight-yellow">${escapeHtml(point)}</span>`;
+        kp.appendChild(li);
+      });
+
+      const sa = document.getElementById("suggested-actions");
+      sa.innerHTML = "";
+      (data.suggested_actions || []).forEach((action) => {
+        const li = document.createElement("li");
+        li.className = "flex gap-3 text-[15px] leading-relaxed";
+        li.innerHTML = `<span class="text-inksoft font-mono text-xs pt-1">&bull;</span><span class="highlight-mint">${escapeHtml(action)}</span>`;
+        sa.appendChild(li);
+      });
+
+      document.getElementById("extracted-preview").textContent = data.extracted_text_preview;
+
+      resultsSection.classList.remove("hidden");
+      resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement("div");
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    resetBtn.addEventListener("click", () => {
+      resultsSection.classList.add("hidden");
+      clearFileBtn.click();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  </script>
+</body>
+</html>
